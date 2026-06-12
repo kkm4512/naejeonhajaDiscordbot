@@ -1,5 +1,5 @@
 const { SlashCommandBuilder } = require('discord.js');
-const http = require('http');
+const https = require('https');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -10,7 +10,7 @@ module.exports = {
       await interaction.deferReply();
 
       const response = await new Promise((resolve, reject) => {
-        http.get('http://localhost:3000/health', (res) => {
+        https.get('https://naejeonhajadiscordbot.onrender.com/health', (res) => {
           let data = '';
           res.on('data', chunk => data += chunk);
           res.on('end', () => {
