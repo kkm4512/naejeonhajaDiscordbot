@@ -1,96 +1,3 @@
-// 유저 정보(users 컬렉션) 관리 함수 추가
-async function getUser(userId) {
-  const doc = await db.collection('users').doc(String(userId)).get();
-  if (!doc.exists) return null;
-  return doc.data();
-}
-
-const MAX_MONEY = 999999999999;
-
-async function updateUserMoney(userId, amount) {
-  const ref = db.collection('users').doc(String(userId));
-  await db.runTransaction(async t => {
-    const doc = await t.get(ref);
-    if (!doc.exists) throw new Error('User not found');
-    const data = doc.data();
-    const newMoney = (data.money || 0) + amount;
-    if (newMoney < 0) throw new Error('잔액 부족');
-    if (newMoney > MAX_MONEY) throw new Error('최대 소지금을 초과할 수 없습니다 (MAX: 999,999,999,999)');
-    t.update(ref, { money: newMoney });
-  });
-}
-
-async function updateUserStock(userId, symbol, amount, price = null) {
-  const ref = db.collection('users').doc(String(userId));
-  await db.runTransaction(async t => {
-    const doc = await t.get(ref);
-    if (!doc.exists) throw new Error('User not found');
-    const data = doc.data();
-    const stocks = data.stocks || {};
-    const stocksDetail = data.stocks_detail || {};
-    
-    const oldAmount = stocks[symbol] || 0;
-    const newAmount = oldAmount + amount;
-    if (newAmount < 0) throw new Error('보유 주식 부족');
-    
-    stocks[symbol] = newAmount;
-    
-    // 평균단가 계산 (매수일 때만)
-    if (price && amount > 0) {
-      const detail = stocksDetail[symbol] || { avgPrice: price };
-      const baseAvg = detail.avgPrice || price; // 기존 avg가 없으면 현재가로 초기화
-      const totalCost = (baseAvg * oldAmount) + (price * amount);
-      detail.avgPrice = Math.round(totalCost / newAmount);
-      stocksDetail[symbol] = detail;
-    }
-    
-    // 전량 매도 시 평균단가 삭제
-    if (newAmount === 0 && stocksDetail[symbol]) {
-      delete stocksDetail[symbol];
-    }
-    
-    t.update(ref, { stocks, stocks_detail: stocksDetail });
-  });
-}
-
-// 상장폐지 시 모든 유저의 해당 주식 삭제
-async function clearStockForAllUsers(symbol) {
-  const usersSnap = await db.collection('users').get();
-  const batch = db.batch();
-  
-  usersSnap.forEach(doc => {
-    const data = doc.data();
-    if (data.stocks && data.stocks[symbol]) {
-      const newStocks = { ...data.stocks };
-      delete newStocks[symbol];
-      batch.update(doc.ref, { stocks: newStocks });
-    }
-  });
-  
-  await batch.commit();
-  console.log(`✅ 모든 유저의 ${symbol} 주식 삭제 완료`);
-}
-
-// 전체 주식 데이터 조회 (stocks 컬렉션)
-async function getAllStocks() {
-  const snap = await db.collection('stocks').get();
-  const result = {};
-  snap.forEach(doc => {
-    result[doc.id] = doc.data();
-  });
-  return result;
-}
-
-// 여러 주식 데이터 저장 (merge)
-async function setStockDataBulk(stockObj) {
-  const batch = db.batch();
-  const col = db.collection('stocks');
-  for (const [symbol, data] of Object.entries(stockObj)) {
-    batch.set(col.doc(symbol), data, { merge: true });
-  }
-  await batch.commit();
-}
-
 // 상위 N명 통계 반환
 async function getTopNStatAcrossAll(statKey, n = 3, gameMode = null) {
   const snap = await db.collection('reports').get();
@@ -350,12 +257,6 @@ async function getTopKillerAcrossAll(gameMode = null) {
 }
 
 module.exports = {
-  getUser,
-  updateUserMoney,
-  updateUserStock,
-  clearStockForAllUsers,
-  getAllStocks,
-  setStockDataBulk,
   insertReport,
   getReportByGameId,
   getTopKiller,

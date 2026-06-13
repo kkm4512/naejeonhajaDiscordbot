@@ -7,7 +7,6 @@ const {
 } = require("discord.js");
 const fs = require("fs");
 const path = require("path");
-const http = require("http");
 
 // ----------------------------
 // 클라이언트 선언
@@ -83,30 +82,9 @@ client.on("interactionCreate", async (interaction) => {
 
   // 버튼 클릭 처리
   if (interaction.isButton && interaction.isButton()) {
-    // 도박하기 전액걸기
-    if (interaction.customId === 'bet_allin') {
-      const gambleCmd = client.commands.get('도박하기');
-      if (gambleCmd && typeof gambleCmd.handleAllIn === 'function') {
-        try {
-          await gambleCmd.handleAllIn(interaction);
-        } catch (err) {
-          console.error(err);
-          if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({
-              content: "❌ 전액걸기 실행 중 오류가 발생했습니다.",
-              flags: 64
-            }).catch(() => {});
-          }
-        }
-      }
-      return;
-    }
-    // 버튼이지만 위 조건에 해당 안 됨
-    console.log('[interactionCreate] 버튼이지만 customId 미일치:', interaction.customId);
+    console.log('[interactionCreate] 버튼 customId:', interaction.customId);
     return;
   }
-  // 버튼이 아닌 경우
-  console.log('[interactionCreate] 버튼이 아님, type:', interaction.type);
 
   // 슬래시 명령어 처리
   if (!interaction.isChatInputCommand()) return;
@@ -130,8 +108,6 @@ client.on("interactionCreate", async (interaction) => {
   }
 });
 
-// 버튼 처리: (이전 내전 기록 버튼 핸들러는 관련 명령 삭제로 제거됨)
-
 // ----------------------------
 // 전역 에러 안전망 (서버 크래시 방지)
 // ----------------------------
@@ -141,20 +117,6 @@ process.on('unhandledRejection', (err) => {
 process.on('uncaughtException', (err) => {
   console.error('[UncaughtException]', err);
 });
-
-// ----------------------------
-// 헬스체크 HTTP 서버
-// ----------------------------
-http.createServer((req, res) => {
-  if (req.url === '/health' && req.method === 'GET') {
-    const ready = client.isReady();
-    res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: ready ? 'ok' : 'not_ready' }));
-  } else {
-    res.writeHead(404);
-    res.end();
-  }
-}).listen(3000, () => console.log('[health] http://localhost:3000/health'));
 
 // ----------------------------
 // 로그인
