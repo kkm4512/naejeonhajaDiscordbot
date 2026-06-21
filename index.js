@@ -48,12 +48,46 @@ client.commands = new Collection();
 // ----------------------------
 // Ready
 // ----------------------------
-client.once("ready", () => {
+client.once("ready", async () => {
   console.log(`🤖 로그인 성공! ${client.user.tag}`);
   console.log(
     "📌 로드된 명령어:",
     [...client.commands.keys()].join(", ")
   );
+
+  // 게임 저장 완료 트리거 감시 → 지정 채널에 자동 포스팅
+  const notifyChannelId = process.env.DISCORD_NOTIFY_CHANNEL_ID;
+  if (!notifyChannelId) {
+    console.warn("[Discord] DISCORD_NOTIFY_CHANNEL_ID 미설정 — 자동 포스팅 비활성화");
+    return;
+  }
+
+  const { buildGameEmbed } = require('./commands/matchList');
+  const { db: firestore } = require('./db');
+
+  firestore.collection('game_triggers')
+    .where('processed', '==', false)
+    .onSnapshot(async (snap) => {
+      for (const change of snap.docChanges()) {
+        if (change.type !== 'added') continue;
+        const { gameId } = change.doc.data();
+        try {
+          const gameDoc = await firestore.collection('games').doc(String(gameId)).get();
+          if (!gameDoc.exists) continue;
+
+          const channel = await client.channels.fetch(notifyChannelId);
+          if (!channel) continue;
+
+          const embed = buildGameEmbed(String(gameId), gameDoc.data());
+          await channel.send({ content: '🎮 내전 결과', embeds: [embed] });
+          await change.doc.ref.update({ processed: true });
+        } catch (err) {
+          console.error(`[Discord] 자동 포스팅 실패 (gameId=${gameId}):`, err);
+        }
+      }
+    });
+
+  console.log(`[Discord] 게임 트리거 감시 시작 → 채널 ${notifyChannelId}`);
 });
 
 // ----------------------------

@@ -13,7 +13,6 @@ module.exports = {
       { name: '칼바람 (KIWI)', value: 'KIWI' }
     ).setRequired(false)),
 
-
   async execute(interaction) {
     await interaction.deferReply();
     const summoner = interaction.options.getString("소환사");
@@ -26,37 +25,12 @@ module.exports = {
       return interaction.editReply({ content: `📊 **${r.summoner}** — 승 ${r.wins} / 총 ${r.games} → **${(r.rate * 100).toFixed(1)}%**` });
     }
 
-    // 전체 내전 게임 횟수 구하기
     const totalCustomGames = await db.getCustomGameCount();
     const minGames = Math.ceil(totalCustomGames / 3);
 
-    // 상위 3명 승률 랭킹
-    const snap = await db.db.collection('reports').get();
-    if (snap.empty) return interaction.editReply({ content: `❌ 최소 ${minGames} 게임 이상인 플레이어가 없습니다.` });
-    const statsMap = new Map();
-    snap.forEach(doc => {
-      const report = doc.data();
-      if (modeVal && report?.overview?.gameMode !== modeVal) return;
-      for (const p of (report.stats || [])) {
-        const name = p.summoner;
-        if (!name) continue;
-        const cur = statsMap.get(name) || { wins: 0, games: 0 };
-        cur.games += 1;
-        if (p.win) cur.wins += 1;
-        statsMap.set(name, cur);
-      }
-    });
-    const arr = Array.from(statsMap.entries())
-      .filter(([_, cur]) => cur.games >= minGames)
-      .map(([summoner, cur]) => ({
-        summoner,
-        wins: cur.wins,
-        games: cur.games,
-        rate: cur.wins / cur.games
-      }))
-      .sort((a, b) => b.rate - a.rate)
-      .slice(0, 3);
+    const arr = await db.getTopNWinRateAcrossAll(3, minGames, modeVal);
     if (arr.length === 0) return interaction.editReply({ content: `❌ 최소 ${minGames} 게임 이상인 플레이어가 없습니다.` });
+
     const modeLabel = modeVal ? (modeVal === 'CLASSIC' ? '협곡' : '칼바람') : '전체';
     const msg = arr.map((item, idx) => `#${idx+1} **${item.summoner}** — 승 ${item.wins} / 총 ${item.games} → **${(item.rate * 100).toFixed(1)}%**`).join('\n');
     return interaction.editReply({ content: `🏆 **${modeLabel} 최고 승률 TOP 3** (min ${minGames} games)\n${msg}` });
