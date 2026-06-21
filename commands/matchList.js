@@ -1,13 +1,30 @@
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder, ModalBuilder, ActionRowBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder } = require('discord.js');
 const db = require('../db');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('내전조회')
-    .setDescription('최근 내전(커스텀 게임) 10개를 조회합니다.'),
+    .setDescription('게임 ID를 입력하여 내전 결과를 조회합니다.'),
 
   async execute(interaction) {
-    await interaction.deferReply();
+    const modal = new ModalBuilder()
+      .setCustomId('match_query_modal')
+      .setTitle('내전 조회')
+      .addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('game_id_input')
+            .setLabel('게임 ID')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+        )
+      );
+
+    await interaction.showModal(modal);
+
+    const submitted = await interaction.awaitModalSubmit({ time: 5 * 60 * 1000 }).catch(() => null);
+    if (!submitted) return;
+
     try {
       const snap = await db.db.collection('games').get();
       if (snap.empty) return interaction.editReply('최근 내전 기록이 없습니다.');
