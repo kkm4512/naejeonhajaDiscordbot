@@ -25,22 +25,24 @@ module.exports = {
     const submitted = await interaction.awaitModalSubmit({ time: 5 * 60 * 1000 }).catch(() => null);
     if (!submitted) return;
 
+    await submitted.deferReply();
+
     try {
       const snap = await db.db.collection('games').get();
-      if (snap.empty) return interaction.editReply('최근 내전 기록이 없습니다.');
+      if (snap.empty) return submitted.editReply('최근 내전 기록이 없습니다.');
 
       const gameDocs = snap.docs
         .filter(d => d.data().status === 'completed')
         .sort((a, b) => Number(b.id) - Number(a.id))
         .slice(0, 10);
 
-      if (gameDocs.length === 0) return interaction.editReply('최근 내전 기록이 없습니다.');
+      if (gameDocs.length === 0) return submitted.editReply('최근 내전 기록이 없습니다.');
 
       const embeds = gameDocs.map(doc => buildGameEmbed(doc.id, doc.data()));
-      await interaction.editReply({ content: `최근 내전 ${embeds.length}게임`, embeds });
+      await submitted.editReply({ content: `최근 내전 ${embeds.length}게임`, embeds });
     } catch (err) {
       console.error('[내전조회] error:', err);
-      await interaction.editReply('❌ 내전 기록 조회 중 오류가 발생했습니다.');
+      await submitted.editReply('❌ 내전 기록 조회 중 오류가 발생했습니다.');
     }
   }
 };
