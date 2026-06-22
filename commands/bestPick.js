@@ -3,29 +3,40 @@ const { getChampionNameById } = require('../champion');
 const db = require('../db');
 
 async function getTopBansAndPicks(mode) {
-    // Firestore reports 컬렉션에서 모든 게임 기록 집계
-    const snap = await db.db.collection('reports').get();
-    if (snap.empty) return { bans: [], picks: [] };
+    const [gamesSnap, playersSnap] = await Promise.all([
+        db.db.collection('games').where('status', '==', 'completed').get(),
+        db.db.collectionGroup('players').get(),
+    ]);
+    if (gamesSnap.empty) return { bans: [], picks: [] };
+
     const banCounts = {};
     const pickCounts = {};
-    snap.forEach(doc => {
+
+    // 게임ID -> gameMode 맵
+    const gameModeMap = new Map();
+    gamesSnap.forEach(doc => gameModeMap.set(doc.id, doc.data().gameMode));
+
+    // 밴 집계
+    gamesSnap.forEach(doc => {
         const data = doc.data();
-        if (mode && data.overview?.gameMode !== mode) return;
-        // 밴 집계
-        const bans = [
-            ...(data.overview?.teamBans?.['100'] || []),
-            ...(data.overview?.teamBans?.['200'] || [])
-        ];
+        if (mode && data.gameMode !== mode) return;
+        const teamBans = data.teamBans;
+        if (!teamBans || typeof teamBans !== 'object') return;
+        const bans = [...(teamBans['100'] || []), ...(teamBans['200'] || [])];
         bans.forEach(b => {
             const champId = typeof b === 'object' && b !== null && 'championId' in b ? b.championId : b;
             if (champId) banCounts[champId] = (banCounts[champId] || 0) + 1;
         });
-        // 픽 집계
-        (data.stats || []).forEach(p => {
-            if (p.championId) pickCounts[p.championId] = (pickCounts[p.championId] || 0) + 1;
-        });
     });
-    // top3 추출
+
+    // 픽 집계 (players 서브컬렉션)
+    playersSnap.forEach(doc => {
+        const p = doc.data();
+        if (p.kills === undefined) return; // 탈주자 제외
+        if (mode && gameModeMap.get(String(p.gameId)) !== mode) return;
+        if (p.championId) pickCounts[p.championId] = (pickCounts[p.championId] || 0) + 1;
+    });
+
     const topBans = Object.entries(banCounts)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)
