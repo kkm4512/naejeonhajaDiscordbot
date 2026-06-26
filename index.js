@@ -1,5 +1,14 @@
 // index.js
 require("dotenv").config();
+
+// 모든 console 출력에 현재 시간 자동 prefix
+['log', 'warn', 'error', 'info'].forEach(method => {
+  const orig = console[method].bind(console);
+  console[method] = (...args) => {
+    const ts = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false });
+    orig(`[${ts}]`, ...args);
+  };
+});
 const {
   Client,
   GatewayIntentBits,
